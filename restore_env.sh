@@ -1,11 +1,13 @@
 #!/bin/bash
-# Restore .env from backup and recreate site content directories.
-# Run before restore_pihole.sh -- other scripts depend on .env being present.
+# Restore .env and docker-compose.override.yml from backup, and recreate
+# site content directories. Run before restore_pihole.sh -- other scripts
+# depend on .env being present.
 set -e
 
 HOMELAB_DIR="${HOMELAB_DIR:-$HOME/ct-homelab}"
 BACKUP_DIR="${BACKUP_DIR:-$HOMELAB_DIR/backups}"
 ENV_BACKUP="$BACKUP_DIR/.env.backup"
+OVERRIDE_BACKUP="$BACKUP_DIR/docker-compose.override.yml.backup"
 
 echo ""
 echo "==> Restore .env"
@@ -19,6 +21,13 @@ fi
 
 cp "$ENV_BACKUP" "$HOMELAB_DIR/.env"
 echo "    Restored: $HOMELAB_DIR/.env"
+
+if [ -f "$OVERRIDE_BACKUP" ]; then
+    echo ""
+    echo "==> Restoring docker-compose.override.yml..."
+    cp "$OVERRIDE_BACKUP" "$HOMELAB_DIR/docker-compose.override.yml"
+    echo "    Restored: $HOMELAB_DIR/docker-compose.override.yml"
+fi
 
 echo ""
 echo "==> Creating site content directories..."
