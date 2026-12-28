@@ -40,7 +40,7 @@ Removes config, `.env` vars, and the Pi-hole DNS record. Prompts separately befo
 bash ~/ct-homelab/backup.sh
 ```
 
-Saves a timestamped Pi-hole Teleporter zip and copies of `.env` and `docker-compose.override.yml` (if present) to `BACKUP_DIR` (default: `~/ct-homelab/backups/`). Keeps the last 5 Pi-hole zips. Move backups off the Pi — if the Pi dies, the backup directory goes with it.
+Saves a timestamped Pi-hole Teleporter zip and copies of `.env`, `docker-compose.override.yml` (if present) and the nginx templates for sites you added to `BACKUP_DIR` (default: `~/ct-homelab/backups/`). Keeps the last 5 Pi-hole zips. Move backups off the Pi — if the Pi dies, the backup directory goes with it.
 
 Override the backup location:
 
@@ -61,7 +61,7 @@ Runs in order: `.env` first (other scripts depend on it), then Pi-hole, then Cla
 Or run them individually:
 
 ```bash
-bash ~/ct-homelab/restore_env.sh      # .env + docker-compose.override.yml + recreate site content directories
+bash ~/ct-homelab/restore_env.sh      # .env + docker-compose.override.yml + added sites' nginx templates + recreate site content directories
 bash ~/ct-homelab/restore_pihole.sh   # Pi-hole Teleporter backup
 bash ~/ct-homelab/restore_claude.sh   # Claude config from GitHub
 ```

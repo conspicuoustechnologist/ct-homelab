@@ -78,6 +78,17 @@ if [ -f "$HOMELAB_DIR/docker-compose.override.yml" ]; then
     echo "    Saved: $BACKUP_DIR/docker-compose.override.yml.backup"
 fi
 
+echo "==> Backing up nginx templates for added sites..."
+# Untracked templates are the ones add-site.sh created. The rest come with the repo.
+# Start clean so sites removed with remove-site.sh don't come back on restore.
+rm -rf "$BACKUP_DIR/nginx-templates"
+git -C "$HOMELAB_DIR" ls-files --others -- 'nginx/templates/*.conf.template' \
+    | while read -r template; do
+        mkdir -p "$BACKUP_DIR/nginx-templates"
+        cp "$HOMELAB_DIR/$template" "$BACKUP_DIR/nginx-templates/"
+        echo "    Saved: $BACKUP_DIR/nginx-templates/$(basename "$template")"
+    done
+
 echo "==> Pruning old backups (keeping last $KEEP_BACKUPS)..."
 ls -t "$BACKUP_DIR"/pihole-*.zip 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm --
 echo "    Done."
