@@ -14,23 +14,28 @@ echo ""
 REPO_URL="https://${GH_USER}:${GH_PAT}@github.com/${GH_USER}/claude-config.git"
 unset GH_PAT
 
-if [ -f "$HOME/.claude/.credentials.json" ]; then
-    echo ""
-    echo "==> Backing up existing credentials..."
-    cp "$HOME/.claude/.credentials.json" "$HOME/claude-credentials.bak"
-fi
+# Clone to a temp dir first, so a bad token or no network leaves the
+# existing ~/.claude untouched.
+NEW_DIR="$(mktemp -d "$HOME/.claude.new.XXXXXX")"
+trap 'rm -rf "$NEW_DIR"' EXIT
 
 echo ""
 echo "==> Cloning config repo..."
-rm -rf "$HOME/.claude"
-git clone "$REPO_URL" "$HOME/.claude"
+git clone "$REPO_URL" "$NEW_DIR"
 
-if [ -f "$HOME/claude-credentials.bak" ]; then
+if [ -f "$HOME/.claude/.credentials.json" ]; then
     echo ""
-    echo "==> Restoring credentials..."
-    cp "$HOME/claude-credentials.bak" "$HOME/.claude/.credentials.json"
-    rm "$HOME/claude-credentials.bak"
+    echo "==> Keeping existing credentials..."
+    cp -p "$HOME/.claude/.credentials.json" "$NEW_DIR/.credentials.json"
 fi
+
+if [ -e "$HOME/.claude" ]; then
+    OLD_DIR="$HOME/.claude.old.$(date +%Y-%m-%d-%H%M%S)"
+    mv "$HOME/.claude" "$OLD_DIR"
+    echo ""
+    echo "==> Previous config kept at $OLD_DIR"
+fi
+mv "$NEW_DIR" "$HOME/.claude"
 
 echo ""
 echo "================================================================"
