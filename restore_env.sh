@@ -1,6 +1,6 @@
 #!/bin/bash
-# Restore .env and docker-compose.override.yml from backup, and recreate
-# site content directories. Run before restore_pihole.sh -- other scripts
+# Restore .env, docker-compose.override.yml and added sites' nginx templates
+# from backup, and recreate site content directories. Run before restore_pihole.sh -- other scripts
 # depend on .env being present.
 set -e
 
@@ -8,6 +8,7 @@ HOMELAB_DIR="${HOMELAB_DIR:-$HOME/ct-homelab}"
 BACKUP_DIR="${BACKUP_DIR:-$HOMELAB_DIR/backups}"
 ENV_BACKUP="$BACKUP_DIR/.env.backup"
 OVERRIDE_BACKUP="$BACKUP_DIR/docker-compose.override.yml.backup"
+TEMPLATES_BACKUP="$BACKUP_DIR/nginx-templates"
 
 echo ""
 echo "==> Restore .env"
@@ -27,6 +28,15 @@ if [ -f "$OVERRIDE_BACKUP" ]; then
     echo "==> Restoring docker-compose.override.yml..."
     cp "$OVERRIDE_BACKUP" "$HOMELAB_DIR/docker-compose.override.yml"
     echo "    Restored: $HOMELAB_DIR/docker-compose.override.yml"
+fi
+
+if [ -d "$TEMPLATES_BACKUP" ]; then
+    echo ""
+    echo "==> Restoring nginx templates for added sites..."
+    for template in "$TEMPLATES_BACKUP"/*.conf.template; do
+        cp "$template" "$HOMELAB_DIR/nginx/templates/"
+        echo "    Restored: $HOMELAB_DIR/nginx/templates/$(basename "$template")"
+    done
 fi
 
 echo ""
