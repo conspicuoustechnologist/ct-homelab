@@ -11,6 +11,22 @@ read -r -p "    GitHub username: " GH_USER
 read -r -s -p "    GitHub Personal Access Token: " GH_PAT
 echo ""
 
+# Pasting at a hidden prompt can add invisible characters, which git rejects
+# with "Malformed input to a URL function". Drop paste markers, then keep only
+# characters that GitHub usernames and tokens can contain.
+_clean() {
+    local LC_ALL=C value="$1"
+    value="${value//$'\e[200~'/}"
+    value="${value//$'\e[201~'/}"
+    printf '%s' "${value//[^A-Za-z0-9_-]/}"
+}
+GH_USER="$(_clean "$GH_USER")"
+GH_PAT="$(_clean "$GH_PAT")"
+if [ -z "$GH_USER" ] || [ -z "$GH_PAT" ]; then
+    echo "    ERROR: username and token are both required."
+    exit 1
+fi
+
 REPO_URL="https://${GH_USER}:${GH_PAT}@github.com/${GH_USER}/claude-config.git"
 unset GH_PAT
 
