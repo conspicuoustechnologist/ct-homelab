@@ -56,7 +56,7 @@ echo "==> Restoring Pi-hole backup..."
 AUTH=$(curl -sf -X POST "$PIHOLE_URL/api/auth" \
     -H "$PIHOLE_HEADER" \
     -H "Content-Type: application/json" \
-    -d "{\"password\":\"$PIHOLE_WEBPASSWORD\"}")
+    -d "{\"password\":\"$PIHOLE_WEBPASSWORD\"}" || true)
 SID=$(echo "$AUTH" | grep -o '"sid":"[^"]*"' | cut -d'"' -f4)
 CSRF=$(echo "$AUTH" | grep -o '"csrf":"[^"]*"' | cut -d'"' -f4)
 
@@ -65,12 +65,23 @@ if [ -z "$SID" ]; then
     exit 1
 fi
 
-HTTP_STATUS=$(curl -sf -o /dev/null -w "%{http_code}" \
+# Teleporter skips the dnsmasq.d files in the zip, so put them back ourselves.
+# Do it before the import: the import restarts Pi-hole, which then loads them.
+DNSMASQ_DIR="$HOMELAB_DIR/pihole/etc-dnsmasq.d"
+if unzip -l "$PIHOLE_BACKUP" 'etc/dnsmasq.d/*.conf' > /dev/null 2>&1; then
+    echo "==> Restoring local DNS files..."
+    mkdir -p "$DNSMASQ_DIR"
+    unzip -o -j -q "$PIHOLE_BACKUP" 'etc/dnsmasq.d/*.conf' -d "$DNSMASQ_DIR"
+else
+    echo "    No local DNS files found in backup."
+fi
+
+HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
     -X POST "$PIHOLE_URL/api/teleporter" \
     -H "$PIHOLE_HEADER" \
     -b "sid=$SID" \
     -H "X-CSRF-TOKEN: $CSRF" \
-    -F "file=@$PIHOLE_BACKUP")
+    -F "file=@$PIHOLE_BACKUP" || true)
 if [ "$HTTP_STATUS" != "200" ]; then
     curl -s -X DELETE "$PIHOLE_URL/api/auth" \
         -H "$PIHOLE_HEADER" \
@@ -79,28 +90,26 @@ if [ "$HTTP_STATUS" != "200" ]; then
     exit 1
 fi
 
-echo "==> Injecting local DNS records into Pi-hole config..."
-DNS_HOSTS=$(unzip -p "$PIHOLE_BACKUP" etc/dnsmasq.d/01-local-dns.conf 2>/dev/null \
-    | grep '^address=/' \
-    | sed 's|address=/\([^/]*\)/\(.*\)|"\2 \1"|' \
-    | sort -u \
-    | paste -sd',' -)
-
-if [ -n "$DNS_HOSTS" ]; then
-    curl -s -X PATCH "$PIHOLE_URL/api/config" \
-        -H "$PIHOLE_HEADER" \
-        -b "sid=$SID" \
-        -H "X-CSRF-TOKEN: $CSRF" \
-        -H "Content-Type: application/json" \
-        -d "{\"config\":{\"dns\":{\"hosts\":[$DNS_HOSTS]}}}" > /dev/null
-    echo "    DNS records restored to UI."
-else
-    echo "    No local DNS records found in backup."
+# No logout needed: the import restarts Pi-hole, which drops all sessions.
+echo "==> Checking that the restored DNS names resolve..."
+RECORDS=$(unzip -p "$PIHOLE_BACKUP" 'etc/dnsmasq.d/*.conf' 2>/dev/null \
+    | sed -n 's|^address=/\([^/]*\)/\([^[:space:]]*\).*|\1 \2|p' \
+    | sort -u || true)
+for i in $(seq 1 15); do
+    MISSING=""
+    while read -r name ip; do
+        [ -n "$name" ] || continue
+        docker exec pihole dig +short +time=1 +tries=1 @127.0.0.1 "$name" < /dev/null 2>/dev/null \
+            | grep -qxF "$ip" || MISSING="$MISSING $name"
+    done <<< "$RECORDS"
+    [ -z "$MISSING" ] && break
+    sleep 2
+done
+if [ -n "$MISSING" ]; then
+    echo "    ERROR: these names do not resolve to their backed-up address:$MISSING"
+    exit 1
 fi
-
-curl -s -X DELETE "$PIHOLE_URL/api/auth" \
-    -H "$PIHOLE_HEADER" \
-    -b "sid=$SID" -H "X-CSRF-TOKEN: $CSRF" > /dev/null || true
+echo "    All $(echo "$RECORDS" | grep -c . || true) names resolve."
 
 echo ""
 echo "================================================================"
