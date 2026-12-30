@@ -85,6 +85,12 @@ if ! grep -q 'source ~/.zshrc.homelab' ~/.zshrc 2>/dev/null; then
     echo 'source ~/.zshrc.homelab' >> ~/.zshrc
 fi
 
+# node and claude are only on the PATH in zsh, so make it the login shell.
+if [ "$(getent passwd "$(id -un)" | cut -d: -f7)" != "$(command -v zsh)" ]; then
+    echo "==> Making zsh the login shell..."
+    sudo chsh -s "$(command -v zsh)" "$(id -un)"
+fi
+
 echo ""
 if [ -d "$HOME/.nvm" ]; then
     echo "==> nvm already installed, skipping."
@@ -201,6 +207,21 @@ fi
 echo ""
 echo "==> Creating site content directory..."
 mkdir -p "$MAIN_SITE_DIR"
+
+# On a fresh install this login isn't in the docker group yet, so docker would
+# fail with "permission denied". Everything else is done, so say what's next.
+if [ "$(id -u)" != "0" ] && ! id -nG | grep -qw docker; then
+    echo ""
+    echo "================================================================"
+    echo "  Installed. Services are NOT running yet."
+    echo ""
+    echo "  1. Log out and back in, so your login can use Docker."
+    echo "  2. New install:  cd $REPO_DIR && docker compose up -d --build"
+    echo "     Restoring:    bash $REPO_DIR/restore_all.sh <pihole-backup.zip>"
+    echo "================================================================"
+    echo ""
+    exit 0
+fi
 
 echo ""
 echo "==> Starting services..."
