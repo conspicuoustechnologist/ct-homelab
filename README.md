@@ -7,13 +7,21 @@ Full walkthrough: [Part 1 — Local Webserver](https://www.conspicuoustechnologi
 ## Fresh install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/conspicuoustechnologist/ct-homelab/main/bootstrap.sh | sh
+bash <(curl -fsSL https://raw.githubusercontent.com/conspicuoustechnologist/ct-homelab/main/bootstrap.sh)
 ```
+
+Don't pipe it into `sh`: bootstrap needs bash, and it needs the keyboard for its prompt.
 
 Bootstrap will pause and ask you to review `.env` before starting the stack. Set `NO_PROMPT=1` to skip:
 
 ```bash
 NO_PROMPT=1 bash <(curl -fsSL https://raw.githubusercontent.com/conspicuoustechnologist/ct-homelab/main/bootstrap.sh)
+```
+
+On a fresh Pi, bootstrap finishes before starting the services, because your login can't use Docker until you log out and back in. Do that, then:
+
+```bash
+cd ~/ct-homelab && docker compose up -d --build
 ```
 
 ## Managing sites
@@ -50,23 +58,55 @@ BACKUP_DIR=/mnt/nas/backups bash ~/ct-homelab/backup.sh
 
 ## Restore
 
-After bootstrap, run the restore scripts to bring back your configuration:
+To rebuild on a new SD card, you need your backups on another computer. Replace `<user>` and `<pi-ip>` with your own.
 
-```bash
-bash ~/ct-homelab/restore_all.sh
-```
+1. **Log in.** The new card has a new fingerprint, so clear the old one first. If your key isn't one of SSH's default names, add `-i ~/.ssh/<key>` to every `ssh` and `scp` below, or set it for `<pi-ip>` in `~/.ssh/config`.
 
-Runs in order: `.env` first (other scripts depend on it), then Pi-hole, then Claude config.
+   ```bash
+   ssh-keygen -R <pi-ip>
+   ssh <user>@<pi-ip>
+   ```
+
+2. **Run bootstrap** (see [Fresh install](#fresh-install)). When it stops at "Review your config", leave it there.
+
+3. **Copy the backups over.** In a second terminal on the other computer:
+
+   ```bash
+   scp -r backups <user>@<pi-ip>:ct-homelab/
+   ssh <user>@<pi-ip> cp ct-homelab/backups/.env.backup ct-homelab/.env
+   ```
+
+4. **Finish bootstrap.** Press Enter in the first terminal, then log out and back in.
+
+5. **Restore everything**, using the name of your own Pi-hole zip:
+
+   ```bash
+   cd ~/ct-homelab
+   bash restore_all.sh backups/pihole-YYYY-MM-DD-HHMMSS.zip
+   ```
+
+6. **Set your Samba password.** It is never backed up:
+
+   ```bash
+   sudo smbpasswd -a $(whoami)
+   ```
+
+`restore_all.sh` restores `.env` first (other scripts depend on it), starts the containers, then restores Pi-hole, Claude config and Samba.
 
 Or run them individually:
 
 ```bash
-bash ~/ct-homelab/restore_env.sh      # .env + docker-compose.override.yml + added sites' nginx templates + recreate site content directories
-bash ~/ct-homelab/restore_pihole.sh   # Pi-hole Teleporter backup
-bash ~/ct-homelab/restore_claude.sh   # Claude config from GitHub
+cd ~/ct-homelab
+bash restore_env.sh                   # .env + docker-compose.override.yml + added sites' nginx templates + recreate site content directories
+docker compose up -d --build          # Pi-hole must be running for the next step
+bash restore_pihole.sh <backup.zip>   # Pi-hole Teleporter backup + local DNS files
+bash restore_claude.sh                # Claude config from GitHub
+bash restore_samba.sh                 # Samba file sharing
 ```
 
 `restore_env.sh` reads `BACKUP_DIR` from the environment (default: `~/ct-homelab/backups/`) — set it if your backup is in a non-default location. Both pihole and claude scripts prompt interactively.
+
+**Not in any backup:** the content of your sites, SSH keys, Samba files and shell history. Copy those yourself.
 
 ## Update
 
@@ -130,10 +170,11 @@ ct-homelab/
   add-site.sh               # add a new site to the stack
   remove-site.sh            # remove a site from the stack
   backup.sh                 # Pi-hole backup + .env backup
-  restore_all.sh            # restore everything (runs all three below)
+  restore_all.sh            # restore everything (runs all the restore scripts below)
   restore_env.sh            # restore .env + docker-compose.override.yml + recreate site directories
   restore_pihole.sh         # restore Pi-hole from Teleporter backup
   restore_claude.sh         # restore ~/.claude config from GitHub
+  restore_samba.sh          # reinstall and configure Samba
   docker-compose.yml        # all services
   .env.example              # copy to .env, fill in your values
   nginx/

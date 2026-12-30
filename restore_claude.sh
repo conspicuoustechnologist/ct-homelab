@@ -27,8 +27,8 @@ if [ -z "$GH_USER" ] || [ -z "$GH_PAT" ]; then
     exit 1
 fi
 
-REPO_URL="https://${GH_USER}:${GH_PAT}@github.com/${GH_USER}/claude-config.git"
-unset GH_PAT
+REPO_URL="https://${GH_USER}@github.com/${GH_USER}/claude-config.git"
+CLONE_URL="https://${GH_USER}:${GH_PAT}@github.com/${GH_USER}/claude-config.git"
 
 # Clone to a temp dir first, so a bad token or no network leaves the
 # existing ~/.claude untouched.
@@ -37,7 +37,14 @@ trap 'rm -rf "$NEW_DIR"' EXIT
 
 echo ""
 echo "==> Cloning config repo..."
-git clone "$REPO_URL" "$NEW_DIR"
+git clone "$CLONE_URL" "$NEW_DIR"
+
+# Move the token out of the remote URL, so "git remote -v" doesn't show it.
+# It's still plain text, but in a file only this user can read.
+git -C "$NEW_DIR" remote set-url origin "$REPO_URL"
+git -C "$NEW_DIR" config credential.helper "store --file=$HOME/.claude/.git/credentials"
+(umask 077; echo "https://${GH_USER}:${GH_PAT}@github.com" > "$NEW_DIR/.git/credentials")
+unset GH_PAT CLONE_URL
 
 if [ -f "$HOME/.claude/.credentials.json" ]; then
     echo ""
