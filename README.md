@@ -2,7 +2,7 @@
 
 Homelab config for a Raspberry Pi 5 running nginx and Pi-hole in Docker Compose, with Claude Code as a persistent SSH-accessible dev environment.
 
-Full walkthrough: [Part 1 — Local Webserver](https://www.conspicuoustechnologist.com/2027/02/homelab-local-webserver/) (all parts at [conspicuoustechnologist.com](https://www.conspicuoustechnologist.com))
+Full walkthrough: [Part 1 — Local Webserver](https://www.conspicuoustechnologist.com/2026/08/homelab-local-webserver/) (all parts at [conspicuoustechnologist.com](https://www.conspicuoustechnologist.com))
 
 ## Fresh install
 
@@ -106,7 +106,7 @@ bash restore_samba.sh                 # Samba file sharing
 
 `restore_env.sh` reads `BACKUP_DIR` from the environment (default: `~/ct-homelab/backups/`) — set it if your backup is in a non-default location. Both pihole and claude scripts prompt interactively.
 
-**Not in any backup:** the content of your sites, SSH keys, Samba files and shell history. Copy those yourself.
+**Not in any backup:** the content of your sites, SSH keys, cloud credentials (such as `~/.aws`), Samba files and shell history. Copy those yourself.
 
 ## Update
 
@@ -160,7 +160,7 @@ PIHOLE_HOST=pihole.ct.home
 
 ## Manual setup
 
-See the [full walkthrough](https://www.conspicuoustechnologist.com/2027/02/homelab-local-webserver/) for step-by-step instructions.
+See the [full walkthrough](https://www.conspicuoustechnologist.com/2026/08/homelab-local-webserver/) for step-by-step instructions.
 
 ## Structure
 
