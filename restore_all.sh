@@ -1,6 +1,6 @@
 #!/bin/bash
 # Restore everything after a fresh bootstrap: .env and site config, Pi-hole,
-# Claude config, Samba. Starts the containers, since Pi-hole must be running.
+# Claude config. Starts the containers, since Pi-hole must be running.
 # Usage: bash restore_all.sh [pihole-backup-file]
 set -e
 

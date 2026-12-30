@@ -2,7 +2,7 @@
 
 Homelab config for a Raspberry Pi 5 running nginx and Pi-hole in Docker Compose, with Claude Code as a persistent SSH-accessible dev environment.
 
-Full walkthrough: [Part 1 — Local Webserver](https://www.conspicuoustechnologist.com/2027/02/homelab-local-webserver/) (all parts at [conspicuoustechnologist.com](https://www.conspicuoustechnologist.com))
+Full walkthrough: [Part 1 — Local Webserver](https://www.conspicuoustechnologist.com/2026/08/homelab-local-webserver/) (all parts at [conspicuoustechnologist.com](https://www.conspicuoustechnologist.com))
 
 ## Fresh install
 
@@ -85,13 +85,7 @@ To rebuild on a new SD card, you need your backups on another computer. Replace 
    bash restore_all.sh backups/pihole-YYYY-MM-DD-HHMMSS.zip
    ```
 
-6. **Set your Samba password.** It is never backed up:
-
-   ```bash
-   sudo smbpasswd -a $(whoami)
-   ```
-
-`restore_all.sh` restores `.env` first (other scripts depend on it), starts the containers, then restores Pi-hole, Claude config and Samba.
+`restore_all.sh` restores `.env` first (other scripts depend on it), starts the containers, then restores Pi-hole and Claude config.
 
 Or run them individually:
 
@@ -101,12 +95,11 @@ bash restore_env.sh                   # .env + docker-compose.override.yml + add
 docker compose up -d --build          # Pi-hole must be running for the next step
 bash restore_pihole.sh <backup.zip>   # Pi-hole Teleporter backup + local DNS files
 bash restore_claude.sh                # Claude config from GitHub
-bash restore_samba.sh                 # Samba file sharing
 ```
 
 `restore_env.sh` reads `BACKUP_DIR` from the environment (default: `~/ct-homelab/backups/`) — set it if your backup is in a non-default location. Both pihole and claude scripts prompt interactively.
 
-**Not in any backup:** the content of your sites, SSH keys, Samba files and shell history. Copy those yourself.
+**Not in any backup:** the content of your sites, SSH keys, cloud credentials (such as `~/.aws`) and shell history. Copy those yourself.
 
 ## Update
 
@@ -160,7 +153,7 @@ PIHOLE_HOST=pihole.ct.home
 
 ## Manual setup
 
-See the [full walkthrough](https://www.conspicuoustechnologist.com/2027/02/homelab-local-webserver/) for step-by-step instructions.
+See the [full walkthrough](https://www.conspicuoustechnologist.com/2026/08/homelab-local-webserver/) for step-by-step instructions.
 
 ## Structure
 
@@ -174,7 +167,6 @@ ct-homelab/
   restore_env.sh            # restore .env + docker-compose.override.yml + recreate site directories
   restore_pihole.sh         # restore Pi-hole from Teleporter backup
   restore_claude.sh         # restore ~/.claude config from GitHub
-  restore_samba.sh          # reinstall and configure Samba
   docker-compose.yml        # all services
   .env.example              # copy to .env, fill in your values
   nginx/
