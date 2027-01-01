@@ -35,7 +35,8 @@ if [ -z "$PIHOLE_WEBPASSWORD" ]; then
 fi
 
 echo ""
-PIHOLE_URL="http://localhost"
+# Talk to Pi-hole directly, not through Nginx Proxy Manager
+PIHOLE_URL="http://127.0.0.1:8081"
 PIHOLE_HEADER="Host: $PIHOLE_HOST"
 
 echo "==> Waiting for Pi-hole to be ready..."

@@ -1,6 +1,8 @@
 # ct-homelab
 
-Homelab config for a Raspberry Pi 5 running nginx and Pi-hole in Docker Compose, with Claude Code as a persistent SSH-accessible dev environment.
+Homelab config for a Raspberry Pi 5 running Nginx Proxy Manager, nginx, and Pi-hole in Docker Compose, with Claude Code as a persistent SSH-accessible dev environment.
+
+Nginx Proxy Manager (NPM) is the front door: it owns ports 80 and 443 and routes by hostname. nginx serves the static sites behind it. Each service added after that gets its own `compose.<service>.yml`, pulled in with `include:`, which needs Docker Compose v2.20 or newer.
 
 Full walkthrough: [Part 1 — Local Webserver](https://www.conspicuoustechnologist.com/2026/08/homelab-local-webserver/) (all parts at [conspicuoustechnologist.com](https://www.conspicuoustechnologist.com))
 
@@ -23,6 +25,39 @@ On a fresh Pi, bootstrap finishes before starting the services, because your log
 ```bash
 cd ~/ct-homelab && docker compose up -d --build
 ```
+
+Then set up [Nginx Proxy Manager](#nginx-proxy-manager). Your sites and the Pi-hole admin page don't load until you do.
+
+## Nginx Proxy Manager
+
+Open `http://npm.ct.home:81`, or `http://<pi-ip>:81` if that name doesn't resolve yet. The first visit asks you to create your admin login. There is no default password.
+
+Then go to **Hosts > Proxy Hosts** and add two entries, both with the scheme `http`:
+
+- `pihole.ct.home`, forwarded to `pihole`, port `80`. Turn on **Websockets Support**.
+- `*.ct.home`, forwarded to `nginx`, port `80`.
+
+Use your own domain if it isn't `ct.home`. The wildcard sends every other name to nginx, which already knows which site is which, so there is nothing to add here when you add a site. An exact name always wins over the wildcard.
+
+NPM keeps all of this in `npm/`, which isn't in git. `backup.sh` saves it and `restore_npm.sh` brings it back.
+
+### Updating NPM
+
+`NPM_VERSION` in `.env` is an exact version, so NPM never updates on its own. It also has to match the NPM database, which is why a restore uses the version in your backed-up `.env`. To update:
+
+1. Run `bash ~/ct-homelab/backup.sh`, so you can go back if the update goes wrong.
+2. Change `NPM_VERSION` in `~/ct-homelab/.env`.
+3. Download and start it. It can take a minute or two to come up:
+
+   ```bash
+   cd ~/ct-homelab
+   docker compose pull npm
+   docker compose up -d npm
+   ```
+
+4. Run `bash ~/ct-homelab/backup.sh` again, so your backup matches the new version.
+
+To go back, set `NPM_VERSION` to the old number and run `restore_npm.sh` with the backup you made in step 1.
 
 ## Managing sites
 
@@ -48,7 +83,7 @@ Removes config, `.env` vars, and the Pi-hole DNS record. Prompts separately befo
 bash ~/ct-homelab/backup.sh
 ```
 
-Saves a timestamped Pi-hole Teleporter zip and copies of `.env`, `docker-compose.override.yml` (if present) and the nginx templates for sites you added to `BACKUP_DIR` (default: `~/ct-homelab/backups/`). Keeps the last 5 Pi-hole zips. Move backups off the Pi — if the Pi dies, the backup directory goes with it.
+Saves a timestamped Pi-hole Teleporter zip, a timestamped archive of the NPM data with its version in the name, and copies of `.env`, `docker-compose.override.yml` (if present) and the nginx templates for sites you added to `BACKUP_DIR` (default: `~/ct-homelab/backups/`). Keeps the last 5 of each. It asks for your sudo password, because the NPM data belongs to root, and it stops NPM for a few seconds to copy its database, so your sites blink. DNS stays up. Move backups off the Pi — if the Pi dies, the backup directory goes with it.
 
 Override the backup location:
 
@@ -91,13 +126,14 @@ To rebuild on a new SD card, you need your backups on another computer. Replace 
    sudo smbpasswd -a $(whoami)
    ```
 
-`restore_all.sh` restores `.env` first (other scripts depend on it), starts the containers, then restores Pi-hole, Claude config and Samba.
+`restore_all.sh` restores `.env` first (other scripts depend on it), then NPM, starts the containers, then restores Pi-hole, Claude config, and Samba. It uses the newest NPM backup, and stops to ask if that backup was made on a different version than `NPM_VERSION`.
 
 Or run them individually:
 
 ```bash
 cd ~/ct-homelab
 bash restore_env.sh                   # .env + docker-compose.override.yml + added sites' nginx templates + recreate site content directories
+bash restore_npm.sh                   # NPM data, newest backup unless you name one
 docker compose up -d --build          # Pi-hole must be running for the next step
 bash restore_pihole.sh <backup.zip>   # Pi-hole Teleporter backup + local DNS files
 bash restore_claude.sh                # Claude config from GitHub
@@ -156,6 +192,9 @@ PI_IP=
 # PIHOLE_WEBPASSWORD: admin UI password
 PIHOLE_WEBPASSWORD=
 PIHOLE_HOST=pihole.ct.home
+
+NPM_HOST=npm.ct.home
+NPM_VERSION=2.17.1
 ```
 
 ## Manual setup
@@ -169,19 +208,21 @@ ct-homelab/
   bootstrap.sh              # fresh Pi setup -- run once
   add-site.sh               # add a new site to the stack
   remove-site.sh            # remove a site from the stack
-  backup.sh                 # Pi-hole backup + .env backup
+  backup.sh                 # Pi-hole, NPM, .env, and site config backup
   restore_all.sh            # restore everything (runs all the restore scripts below)
   restore_env.sh            # restore .env + docker-compose.override.yml + recreate site directories
+  restore_npm.sh            # restore NPM data from a backup
   restore_pihole.sh         # restore Pi-hole from Teleporter backup
   restore_claude.sh         # restore ~/.claude config from GitHub
   restore_samba.sh          # reinstall and configure Samba
-  docker-compose.yml        # all services
+  docker-compose.yml        # NPM and nginx, includes the rest
+  compose.pihole.yml        # Pi-hole
   .env.example              # copy to .env, fill in your values
+  npm/                      # NPM data (gitignored)
   nginx/
     Dockerfile              # FROM nginx:alpine -- extend as needed
     templates/              # envsubst config templates (one per site)
       main-site.conf.template
-      pihole.conf.template
 ```
 
 ## Deploying the site

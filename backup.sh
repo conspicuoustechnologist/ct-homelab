@@ -1,7 +1,10 @@
 #!/bin/bash
-# Back up Pi-hole configuration via the Teleporter API.
-# Saves a timestamped zip to BACKUP_DIR (default: ./backups/).
-# Keeps the last KEEP_BACKUPS zips (default: 5).
+# Back up Pi-hole configuration via the Teleporter API, and Nginx Proxy Manager
+# data (SQLite database, generated configs, certificates).
+# Saves timestamped files to BACKUP_DIR (default: ./backups/).
+# Keeps the last KEEP_BACKUPS of each (default: 5).
+# NPM stops for a few seconds so its database is copied safely, which means your
+# sites go down for that long. DNS stays up.
 #
 # Usage:
 #   bash backup.sh
@@ -15,16 +18,14 @@ _env_get() {
     [ -f "$HOMELAB_DIR/.env" ] && grep -E "^${key}=" "$HOMELAB_DIR/.env" | cut -d= -f2 | sed 's/[[:space:]]*#.*//' | xargs || true
 }
 
-PIHOLE_HOST="${PIHOLE_HOST:-$(_env_get PIHOLE_HOST)}"
-PIHOLE_HOST="${PIHOLE_HOST:-pihole.ct.home}"
-
 PIHOLE_WEBPASSWORD="${PIHOLE_WEBPASSWORD:-$(_env_get PIHOLE_WEBPASSWORD)}"
 
 BACKUP_DIR="${BACKUP_DIR:-$(_env_get BACKUP_DIR)}"
 BACKUP_DIR="${BACKUP_DIR:-$HOMELAB_DIR/backups}"
 KEEP_BACKUPS="${KEEP_BACKUPS:-5}"
 
-PIHOLE_URL="http://${PIHOLE_HOST}"
+# Talk to Pi-hole directly, not through Nginx Proxy Manager
+PIHOLE_URL="http://127.0.0.1:8081"
 
 if [ -z "$PIHOLE_WEBPASSWORD" ]; then
     echo "ERROR: PIHOLE_WEBPASSWORD not set in .env or environment." >&2
@@ -89,6 +90,41 @@ git -C "$HOMELAB_DIR" ls-files --others -- 'nginx/templates/*.conf.template' \
         echo "    Saved: $BACKUP_DIR/nginx-templates/$(basename "$template")"
     done
 
+if [ -d "$HOMELAB_DIR/npm" ]; then
+    echo "==> Backing up Nginx Proxy Manager data..."
+    cd "$HOMELAB_DIR"
+    # npm/ belongs to root. Ask for the password now, before anything stops.
+    sudo -v
+
+    # The version goes in the filename, because the database has to be restored
+    # on the same version. Use the running container: .env may have changed since.
+    NPM_CONTAINER=$(docker compose ps -q npm)
+    if [ -n "$NPM_CONTAINER" ]; then
+        NPM_VERSION=$(docker inspect --format '{{.Config.Image}}' "$NPM_CONTAINER" | sed 's/.*://')
+    else
+        NPM_VERSION="${NPM_VERSION:-$(_env_get NPM_VERSION)}"
+    fi
+    NPM_OUTFILE="$BACKUP_DIR/npm-${NPM_VERSION:-unknown}-$TIMESTAMP.tar.gz"
+
+    if [ -n "$NPM_CONTAINER" ]; then
+        # Start it again even if the copy fails
+        trap 'docker compose start npm' EXIT
+        docker compose stop npm
+    fi
+    sudo tar czf "$NPM_OUTFILE" -C "$HOMELAB_DIR" npm
+    sudo chown "$(id -u):$(id -g)" "$NPM_OUTFILE"
+    chmod 600 "$NPM_OUTFILE"
+    if [ -n "$NPM_CONTAINER" ]; then
+        trap - EXIT
+        docker compose start npm
+    fi
+    echo "    Saved: $NPM_OUTFILE"
+fi
+
 echo "==> Pruning old backups (keeping last $KEEP_BACKUPS)..."
 ls -t "$BACKUP_DIR"/pihole-*.zip 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm --
+# Newest first by the date in the name, since the version comes before it
+ls "$BACKUP_DIR"/npm-*.tar.gz 2>/dev/null \
+    | sed -E 's/^(.*-([0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6})\.tar\.gz)$/\2 \1/' \
+    | sort -r | tail -n +$((KEEP_BACKUPS + 1)) | cut -d' ' -f2- | xargs -r rm --
 echo "    Done."

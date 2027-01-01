@@ -23,6 +23,9 @@ MAIN_SITE_HOST="${MAIN_SITE_HOST:-conspicuoustechnologist.ct.home}"
 PIHOLE_HOST="${PIHOLE_HOST:-$(_env_get PIHOLE_HOST)}"
 PIHOLE_HOST="${PIHOLE_HOST:-pihole.ct.home}"
 
+NPM_HOST="${NPM_HOST:-$(_env_get NPM_HOST)}"
+NPM_HOST="${NPM_HOST:-npm.ct.home}"
+
 PIHOLE_WEBPASSWORD="${PIHOLE_WEBPASSWORD:-$(_env_get PIHOLE_WEBPASSWORD)}"
 
 PI_IP="${PI_IP:-$(_env_get PI_IP)}"
@@ -175,6 +178,7 @@ if [ ! -f ".env" ]; then
     sed -i "s|PI_IP=.*|PI_IP=$PI_IP|" .env
     sed -i "s|MAIN_SITE_IP=.*|MAIN_SITE_IP=$MAIN_SITE_IP|" .env
     sed -i "s|PIHOLE_HOST=.*|PIHOLE_HOST=$PIHOLE_HOST|" .env
+    sed -i "s|NPM_HOST=.*|NPM_HOST=$NPM_HOST|" .env
     if [ -n "$PIHOLE_WEBPASSWORD" ]; then
         sed -i "s|PIHOLE_WEBPASSWORD=.*|PIHOLE_WEBPASSWORD=$PIHOLE_WEBPASSWORD|" .env
     fi
@@ -202,6 +206,9 @@ if ! grep -q "$PIHOLE_HOST" "$LOCAL_DNS" 2>/dev/null; then
 fi
 if ! grep -q "$MAIN_SITE_HOST" "$LOCAL_DNS" 2>/dev/null; then
     echo "address=/$MAIN_SITE_HOST/$MAIN_SITE_IP" >> "$LOCAL_DNS"
+fi
+if ! grep -q "$NPM_HOST" "$LOCAL_DNS" 2>/dev/null; then
+    echo "address=/$NPM_HOST/$PI_IP" >> "$LOCAL_DNS"
 fi
 
 echo ""

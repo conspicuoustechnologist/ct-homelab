@@ -1,0 +1,23 @@
+# Part 2: Pi-hole -- network-wide DNS and ad blocking
+services:
+  pihole:
+    image: pihole/pihole:latest
+    container_name: pihole
+    restart: unless-stopped
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+      # Only reachable from the Pi itself. backup.sh and restore_pihole.sh use it,
+      # so they work even when Nginx Proxy Manager is down or not set up yet.
+      - "127.0.0.1:8081:80/tcp"
+    volumes:
+      - ./pihole/etc-pihole:/etc/pihole
+      - ./pihole/etc-dnsmasq.d:/etc/dnsmasq.d
+    environment:
+      - TZ=${TZ}
+      - FTLCONF_webserver_api_password=${PIHOLE_WEBPASSWORD}
+      - FTLCONF_LOCAL_IPV4=${PI_IP}
+      - FTLCONF_misc_etc_dnsmasq_d=true
+      - FTLCONF_dns_listeningMode=ALL
+    cap_add:
+      - NET_ADMIN
