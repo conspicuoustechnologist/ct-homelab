@@ -168,7 +168,9 @@ fi
 echo ""
 if [ "$CLONED" -eq 1 ]; then
     echo "==> Rebuilding nginx..."
-    docker compose -f "$HOMELAB_DIR/docker-compose.yml" up -d --build nginx
+    # Run it from the folder instead of using -f, which would skip
+    # docker-compose.override.yml, where the added sites' settings are
+    (cd "$HOMELAB_DIR" && docker compose up -d --build nginx)
     echo ""
     echo "================================================================"
     echo "  Site added: $SITE_NAME"

@@ -147,8 +147,21 @@ bash restore_samba.sh                 # Samba file sharing
 ## Update
 
 ```bash
-cd ~/ct-homelab && git pull && docker compose down && docker compose up -d
+cd ~/ct-homelab && git pull && docker compose up -d --build
 ```
+
+Don't run `docker compose down` first. It stops Pi-hole, and if your Pi uses itself for DNS, it can't download anything until Pi-hole is back.
+
+If you are coming from a version without Nginx Proxy Manager, nginx still holds port 80, so stop it before NPM starts:
+
+```bash
+cd ~/ct-homelab && git pull
+docker compose pull npm
+docker compose stop nginx
+docker compose up -d --build
+```
+
+Your sites are down until you add the two entries in [Nginx Proxy Manager](#nginx-proxy-manager). DNS drops for a few seconds while Pi-hole restarts with its new settings.
 
 ## Configuration
 
