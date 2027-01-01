@@ -5,3 +5,4 @@ nginx/templates/*.conf.template
 !nginx/templates/main-site.conf.template
 !nginx/templates/pihole.conf.template
 backups/
+pihole/
